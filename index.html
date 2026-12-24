@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TaniAI - Asisten Petani Indonesia</title>
+  <meta name="description" content="TaniAI: asisten AI penyuluh pertanian Indonesia. Tanya soal hama, penyakit, pupuk, dan cara budidaya — gratis, ringan, bisa dipasang di HP.">
+  <meta name="theme-color" content="#1e5631">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="TaniAI">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            leaf: '#1e5631',
+            leafdark: '#163f24',
+            leafsoft: '#e6efe4',
+            soil: '#f4f6f2',
+            ink: '#1e2a20',
+            muted: '#5c6b5e',
+            line: '#dde4d9'
+          },
+          fontFamily: {
+            sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'Noto Sans', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { height: 100vh; height: 100dvh; }
+    body { overscroll-behavior: none; }
+    .typing-dot { animation: blink 1.2s infinite; }
+    .typing-dot:nth-child(2) { animation-delay: .2s; }
+    .typing-dot:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+    .prose-tani p + p { margin-top: .5rem; }
+    .prose-tani ul, .prose-tani ol { margin-top: .25rem; }
+    #chatScroll { scrollbar-width: none; }
+    #chatScroll::-webkit-scrollbar { width: 0; height: 0; }
+    .chip { padding: .5rem .9rem; border-radius: 9999px; background: #ffffff; border: 1px solid #dde4d9; font-size: .85rem; color: #1e5631; }
+    .chip:active { background: #e6efe4; }
+    .mic-active { background: #fef3c7 !important; color: #92400e !important; border-color: #fcd34d !important; }
+  </style>
+</head>
+<body class="h-[100dvh] bg-soil text-ink font-sans overflow-hidden">
+
+  <!-- ============ LAYAR LOGIN ============ -->
+  <section id="screen-login" class="hidden flex flex-col items-center justify-center px-6 py-8 overflow-y-auto">
+    <div class="w-full max-w-sm flex flex-col items-center text-center my-auto">
+      <img src="./icons/icon-256.png" alt="Logo TaniAI"
+           class="w-28 h-28 rounded-[1.75rem] shadow-md border border-line">
+      <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-leaf">TaniAI</h1>
+      <p class="mt-1 text-sm font-medium text-muted">Asisten Petani Indonesia</p>
+
+      <p class="mt-6 text-[15px] leading-relaxed">
+        Tanya apa aja soal pertanian. Kirim foto tanaman, saya periksa langsung. <b>Gratis.</b>
+      </p>
+
+      <div id="configWarning" class="hidden mt-6 w-full text-left rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
+        <b>Perlu dikonfigurasi dulu:</b> isi <code>CONFIG.GAS_URL</code> dan
+        <code>CONFIG.GOOGLE_CLIENT_ID</code> di file <code>app.js</code>
+        (lihat README langkah D), lalu muat ulang halaman.
+      </div>
+
+      <div id="googleBtn" class="mt-8 w-full flex justify-center min-h-[44px]"></div>
+
+      <div id="gisFail" class="hidden mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 leading-relaxed">
+        Tombol Google gagal dimuat. Pastikan internet aktif, lalu
+        <button id="btnReloadGis" class="underline font-semibold">muat ulang halaman</button>.
+      </div>
+
+      <div class="mt-8 w-full rounded-xl bg-leafsoft border border-line p-3 text-xs text-leafdark leading-relaxed text-left">
+        <b>Privasi aman:</b> riwayat obrolan hanya tersimpan di HP kamu sendiri.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LAYAR CHAT ============ -->
+  <section id="screen-chat" class="hidden flex flex-col h-[100dvh]">
+    <!-- Header -->
+    <header class="bg-leaf text-white shadow-sm">
+      <div class="max-w-2xl mx-auto flex items-center gap-2.5 px-3 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5">
+        <img src="./icons/icon-192.png" alt="" class="w-10 h-10 rounded-xl border border-white/25">
+        <div class="flex-1 min-w-0">
+          <p class="font-bold leading-tight">TaniAI</p>
+          <p id="userLabel" class="text-xs text-white/80 truncate leading-tight">Petani</p>
+        </div>
+        <button id="btnClear" aria-label="Bersihkan riwayat obrolan"
+                class="p-2.5 rounded-xl text-white/90 hover:bg-white/10 active:bg-white/20">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+          </svg>
+        </button>
+        <button id="btnLogout" aria-label="Keluar dari TaniAI"
+                class="p-2.5 rounded-xl text-white/90 hover:bg-white/10 active:bg-white/20">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Area obrolan -->
+    <main id="chatScroll" class="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+      <div id="emptyState" class="max-w-md mx-auto text-center py-6">
+        <img src="./icons/icon-256.png" alt="" class="w-20 h-20 mx-auto rounded-3xl border border-line shadow-sm">
+        <h2 class="mt-4 font-bold text-lg">Halo, petani!</h2>
+        <p class="mt-1 text-sm text-muted leading-relaxed">
+          Ceritakan kondisi tanamanmu, atau langsung potret daun / batang yang bermasalah biar saya periksa.
+        </p>
+        <p class="mt-5 text-[11px] font-semibold text-muted uppercase tracking-widest">Contoh pertanyaan</p>
+        <div class="mt-2 flex flex-wrap justify-center gap-2">
+          <button class="chip" data-q="Daun padi saya menguning dari ujungnya, apa penyebabnya?">Daun menguning</button>
+          <button class="chip" data-q="Ada ulat hijau makan daun cabai saya, cara mengatasinya apa?">Ulat makan daun</button>
+          <button class="chip" data-q="Bercak di daun padi seperti mata kucing, itu penyakit apa?">Bercak mata kucing</button>
+          <button class="chip" data-q="Pupuk apa yang cocok untuk jagung umur 3 minggu?">Pupuk jagung</button>
+        </div>
+        <p class="mt-5 text-[11px] font-semibold text-muted uppercase tracking-widest">Tanaman yang sedang dibahas (opsional)</p>
+        <div class="mt-2 flex flex-wrap justify-center gap-2">
+          <button class="chip" data-plant="Padi">Padi</button>
+          <button class="chip" data-plant="Jagung">Jagung</button>
+          <button class="chip" data-plant="Cabai">Cabai</button>
+          <button class="chip" data-plant="Bawang">Bawang</button>
+          <button class="chip" data-plant="Sayuran">Sayuran</button>
+        </div>
+      </div>
+      <div id="chatList" class="max-w-2xl mx-auto flex flex-col gap-3"></div>
+    </main>
+
+    <!-- Kolom ketik -->
+    <footer class="border-t border-line bg-soil">
+      <div class="px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <!-- konteks tanaman aktif -->
+        <div id="plantChipRow" class="hidden max-w-2xl mx-auto mb-2">
+          <button id="plantChip" aria-label="Hapus konteks tanaman"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-leafsoft border border-line text-sm text-leaf font-medium">
+            <span id="plantChipText">Padi</span>
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <!-- pratinjau foto -->
+        <div id="imgPreview" class="hidden max-w-2xl mx-auto mb-2 flex items-center gap-3 bg-white border border-line rounded-2xl p-2 pr-2.5">
+          <img id="imgThumb" alt="Pratinjau foto tanaman" class="w-12 h-12 rounded-xl object-cover border border-line">
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold leading-tight">Foto tanaman siap kirim</p>
+            <p id="imgMeta" class="text-xs text-muted mt-0.5"></p>
+          </div>
+          <button id="btnRemoveImg" aria-label="Batalkan foto"
+                  class="p-2 rounded-full text-muted hover:bg-leafsoft active:bg-line">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="max-w-2xl mx-auto flex items-end gap-2">
+          <input type="file" id="fileInput" accept="image/*" capture="environment" class="hidden">
+          <input type="file" id="galleryInput" accept="image/*" class="hidden">
+
+          <button id="btnPhoto" aria-label="Ambil foto tanaman dengan kamera"
+                  class="shrink-0 w-11 h-11 rounded-full bg-white border border-line text-leaf flex items-center justify-center active:bg-leafsoft">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
+            </svg>
+          </button>
+          <button id="btnGallery" aria-label="Pilih foto dari galeri"
+                  class="shrink-0 w-11 h-11 rounded-full bg-white border border-line text-leaf flex items-center justify-center active:bg-leafsoft">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0 0 21.75 19.5V4.5A1.5 1.5 0 0 0 20.25 3H3.75A1.5 1.5 0 0 0 2.25 4.5v15A1.5 1.5 0 0 0 3.75 21Zm10.5-11.25h.008v.008h-.008V9.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+            </svg>
+          </button>
+          <button id="btnMic" aria-label="Masukkan suara sebagai teks" class="hidden shrink-0 w-11 h-11 rounded-full bg-white border border-line text-leaf items-center justify-center active:bg-leafsoft">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z" />
+            </svg>
+          </button>
+
+          <textarea id="textInput" rows="1" placeholder="Tulis pertanyaan atau kirim foto tanaman..."
+                    class="flex-1 min-w-0 min-h-[44px] max-h-32 resize-none rounded-2xl border border-line bg-white px-4 py-2.5 text-base leading-snug placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-leaf/40"></textarea>
+
+          <button id="btnSend" aria-label="Kirim pesan" disabled
+                  class="shrink-0 w-11 h-11 rounded-full bg-leaf text-white flex items-center justify-center active:bg-leafdark disabled:opacity-40">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
+            </svg>
+          </button>
+        </div>
+        <p id="recHint" class="hidden max-w-2xl mx-auto mt-1.5 text-center text-xs font-medium text-amber-700">
+          Sedang mendengarkan... silakan bicara, tekan lagi untuk berhenti.
+        </p>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ============ MODAL KONFIRMASI ============ -->
+  <div id="modal" class="hidden fixed inset-0 z-[60] items-end sm:items-center justify-center bg-black/40 p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <h3 id="modalTitle" class="font-bold text-lg">Judul</h3>
+      <p id="modalDesc" class="mt-1.5 text-sm text-muted leading-relaxed">Keterangan</p>
+      <div class="mt-5 flex gap-2 justify-end">
+        <button id="modalCancel" class="px-4 py-2.5 rounded-xl border border-line text-sm font-semibold text-ink active:bg-soil">Batal</button>
+        <button id="modalOk" class="px-4 py-2.5 rounded-xl bg-leaf text-white text-sm font-semibold active:bg-leafdark">Ya</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TOAST PESAN SINGKAT ============ -->
+  <div id="toast" class="hidden fixed z-[70] left-1/2 -translate-x-1/2 bottom-28 max-w-[92vw] rounded-xl px-4 py-3 text-sm text-white bg-leafdark shadow-lg"></div>
+
+  <noscript>
+    <p style="padding:1rem;text-align:center">TaniAI butuh JavaScript aktif untuk berjalan. Nyalakan JavaScript di browser lalu muat ulang halaman.</p>
+  </noscript>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="./app.js"></script>
+</body>
+</html>
