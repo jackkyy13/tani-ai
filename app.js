@@ -18,7 +18,7 @@
 const CONFIG = {
   // URL Web App Google Apps Script (hasil Deploy → Web app). Contoh:
   // 'https://script.google.com/macros/s/AKfycb.../exec'
-  GAS_URL: 'https://script.google.com/macros/s/AKfycbxr3_P5xWlJQt6lLRR7R1X45HIm-VtUE47tgVaAuydnJK3Uh-aMUAsNd9a7HonpBAoNvg/exec',
+  GAS_URL: 'https://script.google.com/macros/s/AKfycbzpvR547eopUndGmvPcd4JsxyVV6QUudV4kztCKKiySK93bzFmft9lN6I7yXfwvEjNw/exec',
 
   // OAuth Client ID dari Google Cloud Console (harus sama dengan
   // OAUTH_CLIENT_ID di Code.gs). Contoh:
